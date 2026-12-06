@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10263f">
+  <meta name="description" content="Plataforma de ingesta inteligente y validación documental Nuam Exchange.">
+  <title>Nuam Exchange | IDP/OCR</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <main id="login-screen" class="login-layout">
+    <section class="login-brand-panel">
+      <a class="brand-lockup brand-lockup-light" href="#" aria-label="Nuam Exchange IDP OCR">
+        <span class="brand-symbol" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
+        <span><strong>Nuam Exchange</strong><small>IDP / OCR</small></span>
+      </a>
+      <div class="login-brand-copy">
+        <span class="eyebrow eyebrow-light">INTELLIGENT DOCUMENT PROCESSING</span>
+        <h1>De documentos financieros a decisiones confiables.</h1>
+        <p>Centraliza la ingesta, extracción y validación de certificados tributarios de Chile, Colombia y Perú.</p>
+        <div class="trust-points">
+          <span><i class="fa-solid fa-shield-halved"></i> Trazabilidad de extremo a extremo</span>
+          <span><i class="fa-solid fa-wand-magic-sparkles"></i> Extracción inteligente con OCR</span>
+          <span><i class="fa-solid fa-circle-check"></i> Validación humana cuando importa</span>
+        </div>
+      </div>
+      <div class="login-brand-footer">
+        <span>CHILE</span><span class="country-divider"></span><span>COLOMBIA</span><span class="country-divider"></span><span>PERÚ</span>
+        <span class="login-footer-note">Plataforma de operaciones documentales</span>
+      </div>
+    </section>
+
+    <section class="login-form-panel">
+      <div class="login-form-wrap">
+        <div class="mobile-brand brand-lockup">
+          <span class="brand-symbol" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
+          <span><strong>Nuam Exchange</strong><small>IDP / OCR</small></span>
+        </div>
+        <span class="eyebrow">PORTAL DE OPERACIONES</span>
+        <h2>Bienvenido</h2>
+        <p class="form-intro">Ingresa con tu cuenta para continuar con la gestión documental.</p>
+
+        <form id="login-form" class="login-form">
+          <label for="login-email">Correo electrónico</label>
+          <div class="input-with-icon">
+            <i class="fa-regular fa-envelope" aria-hidden="true"></i>
+            <input id="login-email" name="email" type="email" autocomplete="username" placeholder="nombre@nuam.cl" required>
+          </div>
+
+          <div class="password-label-row">
+            <label for="login-password">Contraseña</label>
+            <span class="secure-caption"><i class="fa-solid fa-lock" aria-hidden="true"></i> Acceso seguro</span>
+          </div>
+          <div class="input-with-icon">
+            <i class="fa-solid fa-key" aria-hidden="true"></i>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Ingresa tu contraseña" required>
+            <button id="toggle-password" class="input-action" type="button" aria-label="Mostrar contraseña">
+              <i class="fa-regular fa-eye" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <p id="login-error" class="inline-error" role="alert" hidden></p>
+          <button id="login-submit" class="button button-primary button-full" type="submit">
+            <span>Iniciar sesión</span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </button>
+        </form>
+
+        <div class="demo-access">
+          <div class="demo-heading"><span>ACCESO DEMO</span><span class="demo-line"></span></div>
+          <p>Selecciona un perfil para completar las credenciales de prueba.</p>
+          <div class="demo-buttons">
+            <button class="demo-button" type="button" data-demo-role="Corredor">
+              <span class="demo-icon demo-icon-green"><i class="fa-solid fa-arrow-up-from-bracket"></i></span>
+              <span><strong>Corredor</strong><small>Carga de documentos</small></span>
+              <i class="fa-solid fa-chevron-right demo-chevron"></i>
+            </button>
+            <button class="demo-button" type="button" data-demo-role="Analista">
+              <span class="demo-icon demo-icon-amber"><i class="fa-solid fa-magnifying-glass-chart"></i></span>
+              <span><strong>Analista</strong><small>Revisión de excepciones</small></span>
+              <i class="fa-solid fa-chevron-right demo-chevron"></i>
+            </button>
+            <button class="demo-button" type="button" data-demo-role="Administrador">
+              <span class="demo-icon demo-icon-blue"><i class="fa-solid fa-user-shield"></i></span>
+              <span><strong>Administrador</strong><small>Acceso completo</small></span>
+              <i class="fa-solid fa-chevron-right demo-chevron"></i>
+            </button>
+          </div>
+        </div>
+        <p class="login-footnote"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> Entorno de demostración. Las credenciales de prueba son solo para uso local.</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="application" class="app-shell" hidden>
+    <aside class="sidebar">
+      <a class="brand-lockup brand-lockup-light sidebar-brand" href="#" aria-label="Nuam Exchange IDP OCR">
+        <span class="brand-symbol" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
+        <span><strong>Nuam Exchange</strong><small>IDP / OCR</small></span>
+      </a>
+
+      <div class="sidebar-section-label">ESPACIO DE TRABAJO</div>
+      <nav class="sidebar-nav" aria-label="Navegación principal">
+        <button class="nav-link active" type="button" data-view="dashboard">
+          <i class="fa-solid fa-chart-pie" aria-hidden="true"></i><span>Dashboard</span>
+        </button>
+        <button class="nav-link" type="button" data-view="upload" data-roles="Corredor,Administrador">
+          <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i><span>Carga de documentos</span>
+        </button>
+        <button class="nav-link nav-link-exceptions" type="button" data-view="exceptions" data-roles="Analista,Administrador">
+          <i class="fa-solid fa-list-check" aria-hidden="true"></i><span>Panel de excepciones</span>
+          <span id="sidebar-pending-count" class="nav-count" hidden>0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="sidebar-security">
+          <span class="security-icon"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></span>
+          <div><strong>Entorno protegido</strong><small>Sesión autenticada</small></div>
+          <span class="security-dot"></span>
+        </div>
+        <div class="sidebar-region"><i class="fa-solid fa-globe-americas" aria-hidden="true"></i> Operaciones LATAM</div>
+      </div>
+    </aside>
+
+    <section class="workspace">
+      <header class="topbar">
+        <div class="breadcrumb"><span>Nuam Exchange</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i><strong id="current-section-label">Dashboard</strong></div>
+        <div class="topbar-actions">
+          <span class="environment-pill"><span></span> Entorno demo</span>
+          <span class="topbar-divider"></span>
+          <div class="user-menu">
+            <span id="user-avatar" class="user-avatar">NU</span>
+            <span class="user-identity"><strong id="user-name">Usuario</strong><small id="user-role">Rol</small></span>
+            <button id="logout-button" class="logout-button" type="button" title="Cerrar sesión" aria-label="Cerrar sesión">
+              <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main class="page-content">
+        <section id="view-dashboard" class="view-section">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow">CENTRO DE MONITOREO</span>
+              <h1>Dashboard principal</h1>
+              <p>Visibilidad en tiempo real de la ingesta y calidad de procesamiento documental.</p>
+            </div>
+            <button id="refresh-dashboard" class="button button-secondary" type="button">
+              <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i><span>Actualizar datos</span>
+            </button>
+          </div>
+
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-top"><span class="kpi-icon kpi-icon-blue"><i class="fa-solid fa-file-circle-check"></i></span><span class="kpi-caption">VOLUMEN</span></div>
+              <p class="kpi-label">Total certificados procesados</p>
+              <div class="kpi-value-row"><strong id="kpi-total">—</strong><span class="kpi-context">documentos</span></div>
+              <div class="kpi-footnote"><i class="fa-solid fa-arrow-trend-up"></i> Procesados por el motor IDP/OCR</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-top"><span class="kpi-icon kpi-icon-green"><i class="fa-solid fa-bullseye"></i></span><span class="kpi-caption">CALIDAD IDP</span></div>
+              <p class="kpi-label">Precisión promedio IDP/OCR</p>
+              <div class="kpi-value-row"><strong id="kpi-precision">—</strong><span class="kpi-context">%</span></div>
+              <div class="kpi-footnote"><i class="fa-solid fa-circle-check"></i> Confianza media de extracción</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-top"><span class="kpi-icon kpi-icon-violet"><i class="fa-regular fa-clock"></i></span><span class="kpi-caption">VELOCIDAD</span></div>
+              <p class="kpi-label">Tiempo promedio de procesamiento</p>
+              <div class="kpi-value-row"><strong id="kpi-time">—</strong><span class="kpi-context">seg</span></div>
+              <div class="kpi-footnote"><i class="fa-solid fa-bolt"></i> Tiempo por documento</div>
+            </article>
+            <article class="kpi-card kpi-card-attention">
+              <div class="kpi-top"><span class="kpi-icon kpi-icon-amber"><i class="fa-solid fa-triangle-exclamation"></i></span><span class="kpi-caption">REVISIÓN</span></div>
+              <p class="kpi-label">Documentos pendientes en excepciones</p>
+              <div class="kpi-value-row"><strong id="kpi-pending">—</strong><span class="kpi-context">pendientes</span></div>
+              <div class="kpi-footnote"><i class="fa-solid fa-user-check"></i> Requieren validación manual</div>
+            </article>
+          </div>
+
+          <section class="content-card">
+            <div class="card-heading">
+              <div><span class="eyebrow">ACTIVIDAD RECIENTE</span><h2>Certificados procesados</h2><p>Últimos documentos recibidos por la plataforma.</p></div>
+              <span id="recent-total" class="subtle-count">— registros</span>
+            </div>
+            <div id="certificates-table-wrap" class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>EMISOR / IDENTIFICADOR</th><th>PAÍS</th><th>FECHA DE CARGA</th><th>ESTADO</th><th>CONFIANZA</th><th></th></tr></thead>
+                <tbody id="certificates-table-body">
+                  <tr><td colspan="6" class="table-empty"><i class="fa-solid fa-spinner fa-spin"></i> Cargando documentos...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div id="dashboard-empty" class="empty-state" hidden>
+              <span class="empty-icon"><i class="fa-regular fa-folder-open"></i></span>
+              <strong>Aún no hay certificados</strong>
+              <p>Los documentos procesados aparecerán aquí.</p>
+              <button class="button button-primary" type="button" data-go-view="upload" data-roles="Corredor,Administrador">Cargar primer documento</button>
+            </div>
+          </section>
+        </section>
+
+        <section id="view-upload" class="view-section" hidden>
+          <div class="page-heading">
+            <div><span class="eyebrow">INGESTA DOCUMENTAL</span><h1>Carga de certificados</h1><p>Envía un PDF para extraer y estandarizar sus datos tributarios.</p></div>
+            <span class="secure-chip"><i class="fa-solid fa-shield-halved"></i> Archivos protegidos</span>
+          </div>
+
+          <div class="upload-layout">
+            <section class="content-card upload-card">
+              <div class="card-heading compact-heading">
+                <div><span class="eyebrow">NUEVO DOCUMENTO</span><h2>Subir certificado PDF</h2><p>El motor analizará el texto y clasificará automáticamente el resultado.</p></div>
+              </div>
+              <form id="upload-form">
+                <input id="pdf-input" type="file" accept=".pdf,application/pdf" hidden>
+                <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Seleccionar o soltar un archivo PDF">
+                  <span class="drop-icon"><i class="fa-solid fa-file-arrow-up"></i></span>
+                  <strong>Arrastra tu archivo PDF aquí</strong>
+                  <span>o <button id="browse-file" class="text-button" type="button">selecciona desde tu equipo</button></span>
+                  <small>PDF · Máximo 25 MB</small>
+                  <span id="selected-file" class="selected-file" hidden></span>
+                </div>
+                <div class="upload-guidelines">
+                  <div><i class="fa-solid fa-circle-check"></i><span>Certificados tributarios de Chile, Colombia y Perú</span></div>
+                  <div><i class="fa-solid fa-lock"></i><span>Validación de formato y procesamiento seguro</span></div>
+                </div>
+                <p id="upload-error" class="inline-error" role="alert" hidden></p>
+                <button id="upload-submit" class="button button-primary button-full upload-submit" type="submit" disabled>
+                  <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i><span>Procesar certificado</span>
+                </button>
+              </form>
+              <div id="processing-state" class="processing-state" hidden>
+                <span class="processing-spinner"><i class="fa-solid fa-circle-notch fa-spin"></i></span>
+                <div><strong>Procesando con Motor IDP/OCR...</strong><p>Extrayendo campos y evaluando confianza del documento.</p></div>
+              </div>
+            </section>
+
+            <aside class="upload-info-card">
+              <span class="info-card-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+              <span class="eyebrow eyebrow-light">PROCESAMIENTO INTELIGENTE</span>
+              <h2>De PDF a datos estructurados</h2>
+              <p>El motor detecta texto nativo y aplica OCR cuando el certificado viene escaneado.</p>
+              <div class="info-steps">
+                <div><span>01</span><p><strong>Lectura</strong><small>Texto y reconocimiento OCR</small></p></div>
+                <div><span>02</span><p><strong>Extracción</strong><small>Campos tributarios estandarizados</small></p></div>
+                <div><span>03</span><p><strong>Validación</strong><small>Decisión automática o revisión</small></p></div>
+              </div>
+              <div class="confidence-rule"><i class="fa-solid fa-circle-info"></i><span>Confianza <strong>≥ 90%</strong>: aprobación automática. Si es menor, pasa a revisión manual.</span></div>
+            </aside>
+          </div>
+          <section id="upload-result" class="content-card upload-result" hidden></section>
+        </section>
+
+        <section id="view-exceptions" class="view-section" hidden>
+          <div class="page-heading">
+            <div><span class="eyebrow">CONTROL DE CALIDAD</span><h1>Panel de excepciones</h1><p>Revisa los documentos con campos que necesitan validación manual.</p></div>
+            <span id="exceptions-count-chip" class="status-chip status-pending"><i class="fa-solid fa-circle-exclamation"></i><span>0 pendientes</span></span>
+          </div>
+
+          <div class="exceptions-layout">
+            <aside class="content-card exception-queue">
+              <div class="queue-heading"><div><span class="eyebrow">BANDEJA DE REVISIÓN</span><h2>Por validar</h2></div><button id="refresh-exceptions" class="icon-button" type="button" title="Actualizar lista" aria-label="Actualizar lista"><i class="fa-solid fa-arrows-rotate"></i></button></div>
+              <div id="exception-list" class="exception-list">
+                <div class="queue-loading"><i class="fa-solid fa-spinner fa-spin"></i> Cargando excepciones...</div>
+              </div>
+              <div id="exceptions-empty" class="queue-empty" hidden>
+                <span><i class="fa-solid fa-circle-check"></i></span><strong>Todo al día</strong><p>No hay documentos pendientes de revisión.</p>
+              </div>
+            </aside>
+
+            <section id="exception-workspace" class="content-card exception-workspace">
+              <div id="exception-placeholder" class="workspace-placeholder">
+                <span class="placeholder-icon"><i class="fa-solid fa-file-circle-question"></i></span>
+                <h2>Selecciona un documento</h2>
+                <p>El certificado y sus campos extraídos aparecerán en esta vista de revisión.</p>
+              </div>
+              <div id="exception-editor" class="exception-editor" hidden>
+                <div class="editor-heading">
+                  <div><span class="eyebrow">REVISIÓN MANUAL</span><h2 id="editor-title">Certificado</h2><p id="editor-subtitle">—</p></div>
+                  <span id="editor-score" class="score-pill score-low"><i class="fa-solid fa-bullseye"></i> Confianza —</span>
+                </div>
+                <div class="split-view">
+                  <section class="pdf-panel">
+                    <div class="split-panel-heading"><span><i class="fa-regular fa-file-pdf"></i> Documento original</span><a id="open-pdf-link" href="#" target="_blank" rel="noopener" class="icon-button" title="Abrir PDF en otra pestaña" aria-label="Abrir PDF en otra pestaña"><i class="fa-solid fa-arrow-up-right-from-square"></i></a></div>
+                    <div id="pdf-loading" class="pdf-loading"><i class="fa-solid fa-spinner fa-spin"></i> Cargando visor seguro...</div>
+                    <iframe id="pdf-viewer" title="Vista previa del certificado PDF" hidden></iframe>
+                    <div id="pdf-error" class="pdf-error" hidden><i class="fa-solid fa-triangle-exclamation"></i><span>No se pudo cargar el PDF.</span></div>
+                  </section>
+                  <section class="fields-panel">
+                    <div class="split-panel-heading"><span><i class="fa-solid fa-list-ul"></i> Datos extraídos</span></div>
+                    <div class="field-review-note"><i class="fa-solid fa-highlighter"></i><span id="field-review-message">Revisa los campos resaltados y corrige antes de aprobar.</span></div>
+                    <form id="approval-form" class="approval-form">
+                      <label class="review-field" data-field="pais"><span>País</span><input name="pais" type="text" maxlength="80" placeholder="Ej. Chile"></label>
+                      <label class="review-field" data-field="emisor"><span>Emisor</span><input name="emisor" type="text" maxlength="180" placeholder="Nombre de entidad emisora"></label>
+                      <label class="review-field" data-field="identificador_tributario"><span>Identificador tributario</span><input name="identificador_tributario" type="text" maxlength="40" placeholder="RUT / NIT / RUC"></label>
+                      <div class="approval-field-row">
+                        <label class="review-field" data-field="periodo_tributario"><span>Período tributario</span><input name="periodo_tributario" type="number" min="1900" max="2200" step="1" placeholder="2025"></label>
+                        <label class="review-field" data-field="monto_total"><span>Monto total</span><input name="monto_total" type="number" min="0" step="any" placeholder="0.00"></label>
+                      </div>
+                      <label class="review-field" data-field="tipo_certificado"><span>Tipo de certificado</span><input name="tipo_certificado" type="text" maxlength="100" placeholder="Dividendos, Retenciones..."></label>
+                      <p id="approval-error" class="inline-error" role="alert" hidden></p>
+                      <button id="approve-button" class="button button-primary button-full" type="submit"><i class="fa-solid fa-check" aria-hidden="true"></i><span>Corregir y aprobar datos</span></button>
+                    </form>
+                    <div id="validator-info" class="validator-info" hidden><i class="fa-solid fa-circle-check"></i><span>Validado por <strong></strong></span></div>
+                  </section>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+      </main>
+      <footer class="workspace-footer"><span>Nuam Exchange · IDP/OCR</span><span>Plataforma de gestión documental segura</span></footer>
+    </section>
+  </div>
+
+  <dialog id="json-dialog" class="json-dialog">
+    <div class="dialog-heading">
+      <div><span class="eyebrow">PAYLOAD ESTANDARIZADO</span><h2>Datos extraídos</h2><p id="json-dialog-subtitle">Certificado</p></div>
+      <button id="close-json-dialog" class="icon-button" type="button" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <pre id="json-content" class="json-content"></pre>
+    <div class="dialog-footer"><span id="json-score" class="score-pill"><i class="fa-solid fa-bullseye"></i> Confianza —</span><button id="copy-json" class="button button-secondary" type="button"><i class="fa-regular fa-copy"></i> Copiar JSON</button></div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,384 @@
+SISTEMA DE INGESTA INTELIGENTE IDP/OCR - NUAM EXCHANGE
+Guia de ejecucion local
+Actualizado: Paso 2 - motor OCR, ingesta y excepciones
+
+Este archivo se ira actualizando en los siguientes pasos del proyecto con los
+nuevos comandos, servicios y conexiones que se agreguen.
+
+======================================================================
+1. REQUISITOS
+======================================================================
+
+- Windows 10/11 con PowerShell.
+- Python 3.11 o compatible.
+- Docker Desktop instalado y abierto.
+- Puertos locales 5432 (PostgreSQL) y 27017 (MongoDB) disponibles.
+
+Abre PowerShell en la carpeta raiz del proyecto:
+
+  cd "C:\Users\USUARIO\Desktop\proyecto nuam"
+
+Confirma que estas en la raiz:
+
+  Get-Location
+  Get-ChildItem
+
+Debes ver, entre otros, backend, frontend, docker-compose.yml y
+requirements.txt.
+
+======================================================================
+2. PREPARAR PYTHON E INSTALAR DEPENDENCIAS
+======================================================================
+
+Crear un entorno virtual (solo la primera vez):
+
+  py -3.11 -m venv .venv
+
+Activarlo en PowerShell:
+
+  .\.venv\Scripts\Activate.ps1
+
+Si PowerShell impide activar scripts, ejecuta esto solo para la ventana
+actual y vuelve a activar:
+
+  Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+  .\.venv\Scripts\Activate.ps1
+
+Instalar las dependencias (primera vez o cuando se actualice requirements.txt):
+
+  python -m pip install --upgrade pip
+  python -m pip install -r requirements.txt
+
+======================================================================
+3. INICIAR POSTGRESQL Y MONGODB
+======================================================================
+
+Con Docker Desktop abierto, desde la raiz del proyecto:
+
+  docker compose up -d
+
+Comprobar que los contenedores esten iniciados:
+
+  docker compose ps
+
+Ver sus registros si alguno no inicia:
+
+  docker compose logs postgres
+  docker compose logs mongodb
+
+Datos locales configurados en docker-compose.yml:
+
+  PostgreSQL: localhost:5432
+  Base de datos: nuam_idp
+  Usuario: nuam
+  Contrasena de desarrollo: nuam_dev_password
+  URL usada por el backend: postgresql+psycopg2://nuam:nuam_dev_password@localhost:5432/nuam_idp
+
+  MongoDB: mongodb://localhost:27017
+  Base de datos: nuam_idp
+  Colecciones creadas por el backend: Certificados_PDF, Payloads_JSON
+
+El backend crea las tablas de PostgreSQL, las colecciones/indices de MongoDB,
+los tres roles y los usuarios de prueba al iniciar. No se conectan desde una
+interfaz grafica en este paso; la API los usa directamente.
+
+Variables opcionales para cambiar las conexiones (solo para esta ventana de
+PowerShell; usar antes de arrancar la API):
+
+  $env:DATABASE_URL = "postgresql+psycopg2://nuam:nuam_dev_password@localhost:5432/nuam_idp"
+  $env:MONGODB_URL = "mongodb://localhost:27017"
+  $env:MONGODB_DATABASE = "nuam_idp"
+
+======================================================================
+4. CONFIGURAR Y EJECUTAR EL BACKEND
+======================================================================
+
+Antes de arrancar, configura una clave JWT propia para desarrollo:
+
+  $env:SECRET_KEY = "reemplaza-esto-por-una-clave-larga-y-aleatoria"
+
+No uses esa clave de ejemplo en un despliegue. En produccion, guardar las
+claves y contrasenas en un gestor de secretos y cambiar tambien las
+credenciales predeterminadas de PostgreSQL.
+
+Iniciar la API desde la raiz del proyecto:
+
+  python -m uvicorn backend.main:app --reload
+
+Deja esa ventana abierta mientras uses la aplicacion. Direcciones locales:
+
+  API:             http://127.0.0.1:8000
+  Documentacion:   http://127.0.0.1:8000/docs
+  Estado:          http://127.0.0.1:8000/health
+
+Para detener el servidor, pulsa Ctrl+C en la ventana de Uvicorn.
+
+======================================================================
+5. USUARIOS Y PRUEBAS DE API
+======================================================================
+
+Usuarios de prueba creados automaticamente:
+
+  Corredor:      corredor@nuam.cl / Pass1234!
+  Analista:      analista@nuam.cl / Pass1234!
+  Administrador: admin@nuam.cl / Pass1234!
+
+No uses estas cuentas fuera del entorno local de desarrollo.
+
+Iniciar sesion desde otra ventana de PowerShell:
+
+  $respuesta = Invoke-RestMethod -Method Post `
+    -Uri "http://127.0.0.1:8000/api/auth/login" `
+    -ContentType "application/json" `
+    -Body '{"email":"admin@nuam.cl","password":"Pass1234!"}'
+  $respuesta
+  $token = $respuesta.access_token
+
+Consultar el perfil usando el token:
+
+  Invoke-RestMethod -Method Get `
+    -Uri "http://127.0.0.1:8000/api/auth/me" `
+    -Headers @{ Authorization = "Bearer $token" }
+
+Verificar una ruta solo para Administrador (con token de administrador):
+
+  Invoke-RestMethod -Method Get `
+    -Uri "http://127.0.0.1:8000/api/admin/access-check" `
+    -Headers @{ Authorization = "Bearer $token" }
+
+Registrar un usuario nuevo (se asigna el rol Corredor):
+
+  Invoke-RestMethod -Method Post `
+    -Uri "http://127.0.0.1:8000/api/auth/register" `
+    -ContentType "application/json" `
+    -Body '{"nombre":"Usuario Nuevo","email":"nuevo@nuam.cl","password":"ClaveSegura123!"}'
+
+Endpoints disponibles en este paso:
+
+  POST /api/auth/register
+  POST /api/auth/login
+  GET  /api/auth/me                 Requiere token Bearer
+  GET  /api/admin/access-check      Requiere rol Administrador
+  GET  /health
+  GET  /docs
+
+Los accesos protegidos y eventos de autenticacion se registran en la tabla
+auditoria de PostgreSQL.
+
+======================================================================
+6. DETENER Y VOLVER A INICIAR
+======================================================================
+
+Detener los contenedores conservando sus datos:
+
+  docker compose stop
+
+Volver a iniciarlos:
+
+  docker compose start
+
+Detenerlos y eliminar los contenedores, conservando los volumenes de datos:
+
+  docker compose down
+
+ATENCION: "docker compose down -v" tambien elimina los volumenes y los datos
+locales de PostgreSQL y MongoDB. No ejecutes ese comando si quieres conservarlos.
+
+======================================================================
+7. PROBLEMAS COMUNES
+======================================================================
+
+- "connection refused" en el puerto 5432 o 27017:
+  Abre Docker Desktop y ejecuta "docker compose ps" y "docker compose logs".
+
+- "port is already allocated":
+  Otro programa ocupa el puerto. Deten ese servicio o cambia el puerto publicado
+  en docker-compose.yml y ajusta la URL correspondiente.
+
+- "No module named ...":
+  Activa .venv y ejecuta "python -m pip install -r requirements.txt".
+
+- "Could not import module backend.main":
+  Ejecuta Uvicorn desde la carpeta raiz del proyecto, no desde backend.
+
+- pytesseract requiere el programa Tesseract OCR instalado en Windows para
+  procesar PDF escaneados. Instala Tesseract (por ejemplo, el instalador de
+  UB Mannheim) y selecciona los datos de idioma English y Spanish.
+  Comprueba que estan disponibles:
+
+  tesseract --list-langs
+
+  Debes ver "eng" y "spa". Si Windows no encuentra el ejecutable, define antes
+  de iniciar Uvicorn (ajusta la ruta si lo instalaste en otro lugar):
+
+  $env:TESSERACT_CMD = "C:\Program Files\Tesseract-OCR\tesseract.exe"
+  & $env:TESSERACT_CMD --list-langs
+
+  El OCR se ejecuta cuando el PDF no contiene texto nativo suficiente.
+
+======================================================================
+8. PASO 2 - INGESTA IDP/OCR Y EXCEPCIONES
+======================================================================
+
+Actualizar dependencias si es una instalacion existente:
+
+  .\.venv\Scripts\Activate.ps1
+  python -m pip install -r requirements.txt
+
+Inicia PostgreSQL y MongoDB, configura SECRET_KEY y, si corresponde,
+TESSERACT_CMD, y arranca el backend como en las secciones anteriores.
+
+El endpoint de carga acepta archivos PDF de hasta 25 MB. Valida extension,
+MIME y firma PDF, guarda el original en backend\uploads con nombre UUID y
+almacena sus metadatos y datos extraidos en MongoDB.
+
+Cargar un PDF con un token de Corredor o Administrador (usar curl.exe de
+Windows, no el alias curl de PowerShell):
+
+  curl.exe -X POST `
+    -H "Authorization: Bearer $token" `
+    -F "file=@C:\ruta\al\certificado.pdf;type=application/pdf" `
+    "http://127.0.0.1:8000/api/certificados/upload"
+
+Listar certificados (todos los roles autenticados):
+
+  Invoke-RestMethod -Method Get `
+    -Uri "http://127.0.0.1:8000/api/certificados/" `
+    -Headers @{ Authorization = "Bearer $token" }
+
+Filtrar por estado:
+
+  Invoke-RestMethod -Method Get `
+    -Uri "http://127.0.0.1:8000/api/certificados/?estado=PENDIENTE_EXCEPCION" `
+    -Headers @{ Authorization = "Bearer $token" }
+
+Aprobar manualmente un certificado con un token de Analista o Administrador
+(reemplaza el UUID y manda al menos un campo corregido):
+
+  $respuestaAnalista = Invoke-RestMethod -Method Post `
+    -Uri "http://127.0.0.1:8000/api/auth/login" `
+    -ContentType "application/json" `
+    -Body '{"email":"analista@nuam.cl","password":"Pass1234!"}'
+  $tokenAnalista = $respuestaAnalista.access_token
+  $id = "UUID-devuelto-al-cargar"
+  Invoke-RestMethod -Method Put `
+    -Uri "http://127.0.0.1:8000/api/certificados/$id/aprobar" `
+    -Headers @{ Authorization = "Bearer $tokenAnalista" } `
+    -ContentType "application/json" `
+    -Body '{"pais":"Chile","emisor":"Entidad emisora","identificador_tributario":"12.345.678-9","periodo_tributario":2025,"monto_total":1234567.89,"tipo_certificado":"Dividendos"}'
+
+Ver el PDF original desde el navegador/API:
+
+  curl.exe -L `
+    -H "Authorization: Bearer $token" `
+    "http://127.0.0.1:8000/api/certificados/$id/archivo" `
+    -o certificado-descargado.pdf
+
+Consultar metricas del dashboard:
+
+  Invoke-RestMethod -Method Get `
+    -Uri "http://127.0.0.1:8000/api/dashboard/metricas" `
+    -Headers @{ Authorization = "Bearer $token" }
+
+Tambien puedes abrir http://127.0.0.1:8000/docs para probar las rutas
+interactivamente. Las rutas protegidas requieren el boton "Authorize" y un
+token Bearer obtenido del endpoint de login.
+
+======================================================================
+9. PASO 3 - FRONTEND WEB
+======================================================================
+
+Primero deja PostgreSQL, MongoDB y el backend activos como en las secciones
+anteriores. Abre otra ventana de PowerShell en la raiz del proyecto y sirve
+la carpeta frontend:
+
+  cd "C:\Users\USUARIO\Desktop\proyecto nuam"
+  py -m http.server 5500 --directory "C:\Users\USUARIO\Desktop\proyecto nuam\frontend"
+
+Abre en el navegador:
+
+  http://localhost:5500
+
+Deja esa ventana abierta mientras uses la web. Para detener el servidor
+estatico, pulsa Ctrl+C. El frontend llama directamente a la API en
+http://localhost:8000; no requiere Node.js ni instalar paquetes.
+
+Tailwind CSS y Font Awesome se cargan desde CDN, por lo que se requiere acceso
+a Internet para mostrar esos estilos e iconos. La autenticacion guarda el token
+JWT y el rol en localStorage del navegador; usa "Cerrar sesión" en equipos
+compartidos.
+
+La interfaz ofrece Dashboard, carga PDF y panel de excepciones segun el rol.
+En el Dashboard se consultan metricas y certificados; la carga tiene un limite
+de 25 MB; el panel envia el token al solicitar el PDF y permite corregir y
+aprobar los campos. La API sigue aplicando los permisos, aunque una seccion no
+este visible para el usuario.
+
+======================================================================
+AVANCE DEL PROYECTO
+======================================================================
+
+Paso 1 - completado:
+- Estructura inicial backend, backend\uploads y frontend.
+- API FastAPI con registro, login JWT, consulta de perfil y control RBAC.
+- Modelos y conexion PostgreSQL; conexion y colecciones MongoDB.
+- Roles/usuarios de prueba, auditoria y CORS local.
+- Docker Compose para PostgreSQL y MongoDB.
+
+Paso 2 - completado:
+- Extraccion de texto nativo con PyMuPDF y OCR de respaldo con Tesseract.
+- Mapeo inicial de campos tributarios para Chile, Colombia y Peru.
+- Ingesta PDF con validaciones, procesamiento, estados automaticos y auditoria.
+- Listado, descarga del original, aprobacion manual y metricas.
+- Requiere Tesseract instalado en el sistema para OCR de documentos escaneados.
+
+Paso 3 - completado:
+- Frontend responsive en HTML/CSS/JavaScript puro con Tailwind y Font Awesome CDN.
+- Login JWT con accesos demo y navegacion condicionada por rol.
+- Dashboard KPI, tabla de certificados e inspeccion de payload JSON.
+- Carga PDF con arrastrar/soltar y resultado de procesamiento.
+- Panel de excepciones con visor PDF autenticado, edicion y aprobacion manual.
+- Se sirve localmente con "py -m http.server 5500 --directory frontend".
+
+======================================================================
+10. PASO 4 - PDFS DEMO Y PRUEBAS QA
+======================================================================
+
+La lista de dependencias ahora incluye pytest y httpx. Si ya tenias creado el
+entorno virtual, actualizalo desde la raiz del proyecto:
+
+  .\.venv\Scripts\Activate.ps1
+  python -m pip install -r requirements.txt
+
+Generar los tres certificados tributarios sinteticos:
+
+  python backend\generar_pdfs_prueba.py
+
+Los documentos se guardan en pdfs_demo:
+
+  01_certificado_chile_ok.pdf       Campos completos; aprobacion automatica.
+  02_certificado_colombia_ok.pdf    NIT colombiano; aprobacion automatica.
+  03_certificado_peru_excepcion.pdf RUC/monto incompletos; requiere analista.
+
+Ejecutar pruebas automatizadas desde la raiz:
+
+  python -m pytest backend\test_qa_sistema.py -v
+
+La suite usa SQLite en memoria y colecciones Mongo simuladas, por lo que las
+pruebas no necesitan Docker ni conectarse a las bases reales. Verifica los
+campos de Chile y Colombia, el flujo de excepcion y aprobacion manual de Peru,
+RBAC/validacion de carga y el umbral de procesamiento menor a 5 segundos.
+
+Guion de demo:
+
+  1. Inicia Docker, genera los PDFs y arranca el backend y frontend.
+  2. Inicia sesion como corredor@nuam.cl / Pass1234! y carga los PDFs de Chile
+     y Colombia; ambos deben aprobarse automaticamente.
+  3. Carga el PDF de Peru; debe quedar PENDIENTE_EXCEPCION.
+  4. Cierra sesion e inicia como analista@nuam.cl / Pass1234!.
+  5. Abre el panel de excepciones, corrige el RUC y el monto, y aprueba.
+  6. Comprueba en Dashboard que el documento aparece como APROBADO_MANUAL.
+  7. admin@nuam.cl / Pass1234! permite mostrar todas las vistas.
+
+Tambien hay una guia ampliada con requisitos, puesta en marcha y demo en
+README.md.
