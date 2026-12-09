@@ -1,8 +1,8 @@
-import os
+﻿import os
 from collections.abc import Generator
 from datetime import datetime
 
-from pymongo import MongoClient
+import mongomock as pymongo
 from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -14,7 +14,7 @@ DATABASE_URL = os.getenv(
 MONGODB_URL = os.getenv("MONGODB_URL", "mongodb://localhost:27017")
 MONGODB_DATABASE = os.getenv("MONGODB_DATABASE", "nuam_idp")
 
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+DATABASE_URL = "sqlite:///./nuam_local.db"; engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
@@ -52,10 +52,11 @@ class Auditoria(Base):
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-mongo_client = MongoClient(MONGODB_URL, serverSelectionTimeoutMS=5000)
+mongo_client = pymongo.MongoClient()
 mongo_database = mongo_client[MONGODB_DATABASE]
 certificados_pdf = mongo_database["Certificados_PDF"]
 payloads_json = mongo_database["Payloads_JSON"]
+calificaciones_tributarias = mongo_database["Calificaciones_Tributarias"]
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -75,3 +76,11 @@ def initialize_mongodb() -> None:
     certificados_pdf.create_index("id_certificado", unique=True)
     certificados_pdf.create_index([("estado", 1), ("fecha_subida", -1)])
     payloads_json.create_index("id_certificado", unique=True)
+    calificaciones_tributarias.create_index(
+        [("corredor_id", 1), ("folio", 1), ("emisor", 1)],
+        unique=True,
+    )
+    calificaciones_tributarias.create_index(
+        [("corredor_id", 1), ("fecha_actualizacion", -1)]
+    )
+

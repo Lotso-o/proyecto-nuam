@@ -112,6 +112,9 @@
         <button class="nav-link" type="button" data-view="upload" data-roles="Corredor,Administrador">
           <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i><span>Carga de documentos</span>
         </button>
+        <button class="nav-link" type="button" data-view="qualifications" data-roles="Corredor">
+          <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><span>Calificaciones tributarias</span>
+        </button>
         <button class="nav-link nav-link-exceptions" type="button" data-view="exceptions" data-roles="Analista,Administrador">
           <i class="fa-solid fa-list-check" aria-hidden="true"></i><span>Panel de excepciones</span>
           <span id="sidebar-pending-count" class="nav-count" hidden>0</span>
@@ -208,23 +211,28 @@
 
         <section id="view-upload" class="view-section" hidden>
           <div class="page-heading">
-            <div><span class="eyebrow">INGESTA DOCUMENTAL</span><h1>Carga de certificados</h1><p>Envía un PDF para extraer y estandarizar sus datos tributarios.</p></div>
+            <div><span class="eyebrow">INGESTA DOCUMENTAL</span><h1>Carga de certificados</h1><p>Envía un PDF o imagen para extraer y estandarizar sus datos tributarios.</p></div>
             <span class="secure-chip"><i class="fa-solid fa-shield-halved"></i> Archivos protegidos</span>
           </div>
 
           <div class="upload-layout">
             <section class="content-card upload-card">
               <div class="card-heading compact-heading">
-                <div><span class="eyebrow">NUEVO DOCUMENTO</span><h2>Subir certificado PDF</h2><p>El motor analizará el texto y clasificará automáticamente el resultado.</p></div>
+                <div><span class="eyebrow">NUEVO DOCUMENTO</span><h2>Subir certificado</h2><p>El motor analizará el texto y clasificará automáticamente el resultado.</p></div>
               </div>
               <form id="upload-form">
-                <input id="pdf-input" type="file" accept=".pdf,application/pdf" hidden>
-                <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Seleccionar o soltar un archivo PDF">
+                <input id="pdf-input" type="file" accept=".pdf,image/png,image/jpeg,image/webp" hidden>
+                <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Seleccionar o soltar un PDF o una imagen">
                   <span class="drop-icon"><i class="fa-solid fa-file-arrow-up"></i></span>
-                  <strong>Arrastra tu archivo PDF aquí</strong>
+                  <strong>Arrastra tu PDF o imagen aquí</strong>
                   <span>o <button id="browse-file" class="text-button" type="button">selecciona desde tu equipo</button></span>
-                  <small>PDF · Máximo 25 MB</small>
+                  <small>PDF, PNG, JPG o WEBP · Máximo 25 MB</small>
                   <span id="selected-file" class="selected-file" hidden></span>
+                </div>
+                <div id="upload-preview" class="upload-preview" hidden>
+                  <div class="upload-preview-heading"><strong id="upload-preview-name">Vista previa</strong><span>Vista previa local</span></div>
+                  <iframe id="upload-pdf-preview" title="Vista previa del PDF" hidden></iframe>
+                  <img id="upload-image-preview" alt="Vista previa de la imagen cargada" hidden>
                 </div>
                 <div class="upload-guidelines">
                   <div><i class="fa-solid fa-circle-check"></i><span>Certificados tributarios de Chile, Colombia y Perú</span></div>
@@ -244,8 +252,8 @@
             <aside class="upload-info-card">
               <span class="info-card-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
               <span class="eyebrow eyebrow-light">PROCESAMIENTO INTELIGENTE</span>
-              <h2>De PDF a datos estructurados</h2>
-              <p>El motor detecta texto nativo y aplica OCR cuando el certificado viene escaneado.</p>
+              <h2>De documento a datos estructurados</h2>
+              <p>El motor extrae texto de PDFs y aplica OCR a documentos escaneados e imágenes.</p>
               <div class="info-steps">
                 <div><span>01</span><p><strong>Lectura</strong><small>Texto y reconocimiento OCR</small></p></div>
                 <div><span>02</span><p><strong>Extracción</strong><small>Campos tributarios estandarizados</small></p></div>
@@ -255,6 +263,107 @@
             </aside>
           </div>
           <section id="upload-result" class="content-card upload-result" hidden></section>
+        </section>
+
+        <section id="view-qualifications" class="view-section" hidden>
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow">MANTENEDOR DEL CORREDOR</span>
+              <h1>Calificaciones tributarias</h1>
+              <p>Administra tus calificaciones por folio y emisor. Los cambios son privados de tu usuario.</p>
+            </div>
+            <button id="new-qualification" class="button button-primary" type="button">
+              <i class="fa-solid fa-plus" aria-hidden="true"></i><span>Nueva calificación</span>
+            </button>
+          </div>
+
+          <section class="content-card qualification-table-card">
+            <div class="card-heading">
+              <div><span class="eyebrow">REGISTROS LOCALES</span><h2>Detalle financiero</h2><p>Factores informados para cada calificación.</p></div>
+              <button id="refresh-qualifications" class="icon-button" type="button" title="Actualizar lista" aria-label="Actualizar lista"><i class="fa-solid fa-arrows-rotate"></i></button>
+            </div>
+            <div class="table-wrap qualification-table-wrap">
+              <table class="data-table qualification-table">
+                <thead>
+                  <tr>
+                    <th>FOLIO</th><th>EMISOR</th><th>ESTADO</th><th>MONTO TOTAL</th>
+                    <th>FACTOR 8</th><th>FACTOR 9</th><th>FACTOR 10</th><th>FACTOR 11</th>
+                    <th>FACTOR 12</th><th>FACTOR 13</th><th>FACTOR 14</th><th>FACTOR 15</th>
+                    <th>FACTOR 16</th><th>FACTOR 17</th><th>FACTOR 18</th><th>FACTOR 19</th>
+                    <th>SUMA FACTORES (8-19)</th><th>ACCIONES</th>
+                  </tr>
+                </thead>
+                <tbody id="qualifications-table-body">
+                  <tr><td colspan="18" class="table-empty"><i class="fa-solid fa-spinner fa-spin"></i> Cargando calificaciones...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div id="qualifications-empty" class="empty-state" hidden>
+              <span class="empty-icon"><i class="fa-solid fa-scale-balanced"></i></span>
+              <strong>Aún no hay calificaciones</strong>
+              <p>Ingresa una calificación por factor, monto o carga una planilla.</p>
+            </div>
+          </section>
+
+          <section id="qualification-editor" class="content-card qualification-editor">
+            <div class="card-heading">
+              <div><span class="eyebrow">INGRESO Y EDICIÓN</span><h2 id="qualification-form-title">Nueva calificación</h2><p>Completa la información y valida la suma antes de guardar.</p></div>
+              <button id="cancel-qualification-edit" class="button button-secondary" type="button" hidden>Cancelar edición</button>
+            </div>
+
+            <div class="qualification-tabs" role="tablist" aria-label="Modo de ingreso">
+              <button class="qualification-tab active" type="button" role="tab" aria-selected="true" data-qualification-mode="factor">Por factor</button>
+              <button class="qualification-tab" type="button" role="tab" aria-selected="false" data-qualification-mode="monto">Por monto</button>
+              <button class="qualification-tab" type="button" role="tab" aria-selected="false" data-qualification-mode="no-inscrita">No inscrita</button>
+              <button class="qualification-tab" type="button" role="tab" aria-selected="false" data-qualification-mode="bulk">Carga masiva CSV/JSON</button>
+            </div>
+
+            <form id="qualification-form" class="qualification-form">
+              <div id="qualification-fields">
+                <div class="qualification-identity-grid">
+                  <label class="form-field"><span>Folio</span><input id="qualification-folio" name="folio" type="text" maxlength="80" required placeholder="Ej. 2026-001"></label>
+                  <label class="form-field"><span>Emisor</span><input id="qualification-emitter" name="emisor" type="text" maxlength="180" required placeholder="Nombre del emisor"></label>
+                  <label class="form-field"><span>Monto total</span><input id="qualification-total" name="monto_total" type="number" min="0.00000001" step="any" required placeholder="0.00"></label>
+                </div>
+                <div id="qualification-factor-panel">
+                  <div class="qualification-subheading"><div><strong>Factores tributarios</strong><span>Ingresa valores entre 0 y 1.</span></div></div>
+                  <div id="qualification-factor-grid" class="qualification-number-grid"></div>
+                </div>
+                <div id="qualification-amount-panel" hidden>
+                  <div class="qualification-subheading"><div><strong>Montos por factor</strong><span>Los factores se calculan automáticamente sobre el monto total.</span></div></div>
+                  <div id="qualification-amount-grid" class="qualification-number-grid"></div>
+                  <div id="qualification-factor-preview" class="calculated-factors"></div>
+                </div>
+                <div id="qualification-sum-badge" class="factor-sum-badge is-valid" role="status" aria-live="polite">
+                  Suma Factores: 0.00000000 / 1.0000 - Válido
+                </div>
+              </div>
+
+              <div id="qualification-bulk-panel" class="qualification-bulk-panel" hidden>
+                <label class="form-field"><span>Formato de las filas</span>
+                  <select id="qualification-bulk-mode">
+                    <option value="">Detectar automáticamente</option>
+                    <option value="factor">Factores</option>
+                    <option value="monto">Montos</option>
+                  </select>
+                </label>
+                <label class="bulk-drop-zone" for="qualification-bulk-file">
+                  <i class="fa-solid fa-file-csv" aria-hidden="true"></i>
+                  <strong>Selecciona un archivo CSV o JSON</strong>
+                  <span>Se validará cada fila antes de insertarla o actualizarla.</span>
+                </label>
+                <input id="qualification-bulk-file" type="file" accept=".csv,.json,text/csv,application/json">
+                <p id="qualification-bulk-result" class="bulk-result" hidden></p>
+              </div>
+
+              <p id="qualification-error" class="inline-error" role="alert" hidden></p>
+              <div class="qualification-form-actions">
+                <button id="qualification-save" class="button button-primary" type="submit">
+                  <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i><span>Guardar calificación</span>
+                </button>
+              </div>
+            </form>
+          </section>
         </section>
 
         <section id="view-exceptions" class="view-section" hidden>
@@ -287,10 +396,10 @@
                 </div>
                 <div class="split-view">
                   <section class="pdf-panel">
-                    <div class="split-panel-heading"><span><i class="fa-regular fa-file-pdf"></i> Documento original</span><a id="open-pdf-link" href="#" target="_blank" rel="noopener" class="icon-button" title="Abrir PDF en otra pestaña" aria-label="Abrir PDF en otra pestaña"><i class="fa-solid fa-arrow-up-right-from-square"></i></a></div>
+                    <div class="split-panel-heading"><span><i class="fa-regular fa-file-lines"></i> Documento original</span><a id="open-pdf-link" href="#" target="_blank" rel="noopener" class="icon-button" title="Abrir documento en otra pestaña" aria-label="Abrir documento en otra pestaña"><i class="fa-solid fa-arrow-up-right-from-square"></i></a></div>
                     <div id="pdf-loading" class="pdf-loading"><i class="fa-solid fa-spinner fa-spin"></i> Cargando visor seguro...</div>
-                    <iframe id="pdf-viewer" title="Vista previa del certificado PDF" hidden></iframe>
-                    <div id="pdf-error" class="pdf-error" hidden><i class="fa-solid fa-triangle-exclamation"></i><span>No se pudo cargar el PDF.</span></div>
+                    <iframe id="pdf-viewer" title="Vista previa del documento original" hidden></iframe>
+                    <div id="pdf-error" class="pdf-error" hidden><i class="fa-solid fa-triangle-exclamation"></i><span>No se pudo cargar el documento.</span></div>
                   </section>
                   <section class="fields-panel">
                     <div class="split-panel-heading"><span><i class="fa-solid fa-list-ul"></i> Datos extraídos</span></div>
@@ -324,7 +433,10 @@
       <div><span class="eyebrow">PAYLOAD ESTANDARIZADO</span><h2>Datos extraídos</h2><p id="json-dialog-subtitle">Certificado</p></div>
       <button id="close-json-dialog" class="icon-button" type="button" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
     </div>
-    <pre id="json-content" class="json-content"></pre>
+    <details class="technical-payload">
+      <summary>Ver payload técnico (Auditoría)</summary>
+      <pre id="json-content" class="json-content"></pre>
+    </details>
     <div class="dialog-footer"><span id="json-score" class="score-pill"><i class="fa-solid fa-bullseye"></i> Confianza —</span><button id="copy-json" class="button button-secondary" type="button"><i class="fa-regular fa-copy"></i> Copiar JSON</button></div>
   </dialog>
 </body>

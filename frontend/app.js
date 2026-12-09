@@ -20,9 +20,11 @@ const FIELD_NAMES = [
   "monto_total",
   "tipo_certificado",
 ];
+const FACTOR_INDICES = Array.from({ length: 12 }, (_, index) => index + 8);
 const VIEW_LABELS = {
   dashboard: "Dashboard",
   upload: "Carga de documentos",
+  qualifications: "Calificaciones tributarias",
   exceptions: "Panel de excepciones",
 };
 
@@ -36,6 +38,11 @@ const state = {
   selectedException: null,
   selectedFile: null,
   pdfObjectUrl: null,
+  uploadPreviewUrl: null,
+  qualifications: [],
+  qualificationMode: "factor",
+  editingQualification: null,
+  qualificationSaving: false,
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -161,6 +168,7 @@ function setScoreBadge(element, score) {
 function userCanAccess(view) {
   if (view === "dashboard") return VALID_ROLES.includes(state.role);
   if (view === "upload") return ["Corredor", "Administrador"].includes(state.role);
+  if (view === "qualifications") return state.role === "Corredor";
   if (view === "exceptions") return ["Analista", "Administrador"].includes(state.role);
   return false;
 }
@@ -203,6 +211,7 @@ function setView(view) {
 async function navigateTo(view, selectedCertificateId = null) {
   if (!setView(view)) return;
   if (view === "dashboard") await loadDashboard();
+  if (view === "qualifications") await loadQualifications();
   if (view === "exceptions") await loadExceptions(selectedCertificateId);
 }
 
@@ -217,10 +226,16 @@ function clearSession() {
   state.token = null;
   state.role = null;
   state.user = null;
+  state.selectedFile = null;
+  state.qualifications = [];
   localStorage.removeItem(STORAGE_KEYS.token);
   localStorage.removeItem(STORAGE_KEYS.role);
   localStorage.removeItem(STORAGE_KEYS.user);
   releasePdfUrl();
+  releaseUploadPreview();
+  $("#pdf-input").value = "";
+  $("#selected-file").hidden = true;
+  $("#upload-submit").disabled = true;
   $("#application").hidden = true;
   $("#login-screen").hidden = false;
   $("#login-form").reset();
@@ -351,10 +366,10 @@ async function loadDashboard() {
   }
 }
 
-function makeTableMessage(message) {
+function makeTableMessage(message, colSpan = 6) {
   const row = document.createElement("tr");
   const cell = document.createElement("td");
-  cell.colSpan = 6;
+  cell.colSpan = colSpan;
   cell.className = "table-empty";
   cell.textContent = message;
   row.append(cell);
@@ -402,7 +417,7 @@ function renderCertificatesTable(certificates) {
     const jsonButton = document.createElement("button");
     jsonButton.type = "button";
     jsonButton.className = "json-button";
-    jsonButton.textContent = "Ver JSON";
+    jsonButton.textContent = "Auditoría";
     jsonButton.addEventListener("click", () => openJsonDialog(certificate));
     actionCell.append(jsonButton);
 
@@ -423,6 +438,7 @@ function openJsonDialog(certificate) {
   };
   $("#json-dialog-subtitle").textContent = safeText(certificate.emisor || data.emisor, certificate.id_certificado);
   $("#json-content").textContent = JSON.stringify(json, null, 2);
+  $(".technical-payload", $("#json-dialog")).open = false;
   setScoreBadge($("#json-score"), payload.score_confianza);
   $("#json-dialog").showModal();
 }
@@ -436,6 +452,354 @@ async function copyJson() {
   }
 }
 
+function qualificationFactorValues() {
+  return FACTOR_INDICES.map((index) => Number(
+    $("#qualification-factor-grid").querySelector(`[name="factor_${index}"]`).value,
+  ));
+}
+
+function qualificationAmountValues() {
+  return FACTOR_INDICES.map((index) => Number(
+    $("#qualification-amount-grid").querySelector(`[name="monto_${index}"]`).value,
+  ));
+}
+
+function qualificationSum(values) {
+  return values.reduce((sum, value) => sum + value, 0);
+}
+
+function renderQualificationFactorInputs() {
+  const factorGrid = $("#qualification-factor-grid");
+  const amountGrid = $("#qualification-amount-grid");
+  FACTOR_INDICES.forEach((index) => {
+    const factorLabel = makeElement("label", "form-field factor-field");
+    factorLabel.append(makeElement("span", "", `Factor ${index}`));
+    const factorInput = document.createElement("input");
+    factorInput.type = "number";
+    factorInput.name = `factor_${index}`;
+    factorInput.min = "0";
+    factorInput.step = "any";
+    factorInput.value = "0";
+    factorInput.setAttribute("value", "0");
+    factorLabel.append(factorInput);
+    factorGrid.append(factorLabel);
+
+    const amountLabel = makeElement("label", "form-field factor-field");
+    amountLabel.append(makeElement("span", "", `Monto ${index}`));
+    const amountInput = document.createElement("input");
+    amountInput.type = "number";
+    amountInput.name = `monto_${index}`;
+    amountInput.min = "0";
+    amountInput.step = "any";
+    amountInput.value = "0";
+    amountInput.setAttribute("value", "0");
+    amountLabel.append(amountInput);
+    amountGrid.append(amountLabel);
+  });
+}
+
+function setQualificationMode(mode, { preserveValues = true } = {}) {
+  const previousMode = state.qualificationMode;
+  const total = Number($("#qualification-total").value);
+  if (preserveValues && Number.isFinite(total) && total > 0) {
+    if (mode === "monto" && previousMode !== "monto") {
+      const factors = qualificationFactorValues();
+      FACTOR_INDICES.forEach((index, offset) => {
+        $("#qualification-amount-grid").querySelector(`[name="monto_${index}"]`).value =
+          String(Math.round(factors[offset] * total * 1e8) / 1e8);
+      });
+    } else if (mode !== "monto" && previousMode === "monto") {
+      const amounts = qualificationAmountValues();
+      FACTOR_INDICES.forEach((index, offset) => {
+        $("#qualification-factor-grid").querySelector(`[name="factor_${index}"]`).value =
+          String(Math.round((amounts[offset] / total) * 1e8) / 1e8);
+      });
+    }
+  }
+
+  state.qualificationMode = mode;
+  $$("[data-qualification-mode]").forEach((tab) => {
+    const active = tab.dataset.qualificationMode === mode;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", String(active));
+  });
+  const bulk = mode === "bulk";
+  $("#qualification-fields").hidden = bulk;
+  $("#qualification-bulk-panel").hidden = !bulk;
+  $("#qualification-factor-panel").hidden = mode === "monto";
+  $("#qualification-amount-panel").hidden = mode !== "monto";
+  $("#qualification-factor-preview").hidden = mode !== "monto";
+  $("#qualification-save span").textContent = bulk
+    ? "Procesar carga masiva"
+    : state.editingQualification
+      ? "Guardar cambios"
+      : "Guardar calificación";
+  updateQualificationValidity();
+}
+
+function updateQualificationValidity() {
+  const saveButton = $("#qualification-save");
+  if (state.qualificationMode === "bulk") {
+    const valid = Boolean($("#qualification-bulk-file").files?.[0]);
+    saveButton.disabled = state.qualificationSaving || !valid;
+    return { valid, factors: [] };
+  }
+
+  const emitter = $("#qualification-emitter").value.trim();
+  const folio = $("#qualification-folio").value.trim();
+  const total = Number($("#qualification-total").value);
+  const amountMode = state.qualificationMode === "monto";
+  const inputs = amountMode
+    ? $$("#qualification-amount-grid input")
+    : $$("#qualification-factor-grid input");
+  const numbers = inputs.map((input) => input.value.trim() === "" ? Number.NaN : Number(input.value));
+  const numbersValid = numbers.every((value) => Number.isFinite(value) && value >= 0);
+  const totalValid = Number.isFinite(total) && total > 0;
+  const factors = amountMode && totalValid
+    ? numbers.map((amount) => Math.round((amount / total) * 1e8) / 1e8)
+    : numbers;
+  const sum = numbersValid && totalValid ? qualificationSum(factors) : Number.NaN;
+  const sumValid = Number.isFinite(sum) && sum <= 1;
+  const valid = Boolean(emitter && folio && totalValid && numbersValid && sumValid);
+  const badge = $("#qualification-sum-badge");
+  badge.classList.toggle("is-valid", valid);
+  badge.classList.toggle("is-invalid", !valid);
+  if (Number.isFinite(sum) && sum > 1) {
+    badge.textContent = "Error: La suma de factores 8 al 19 supera 1.0";
+  } else if (valid) {
+    badge.textContent = `Suma Factores: ${sum.toFixed(8)} / 1.0000 - Válido`;
+  } else {
+    badge.textContent = "Completa los datos y verifica montos y factores.";
+  }
+
+  const factorPreview = $("#qualification-factor-preview");
+  factorPreview.replaceChildren();
+  if (amountMode && numbersValid && totalValid) {
+    FACTOR_INDICES.forEach((index, offset) => {
+      const item = makeElement("span", "calculated-factor");
+      item.append(
+        makeElement("small", "", `Factor ${index}`),
+        makeElement("strong", "", factors[offset].toFixed(8)),
+      );
+      factorPreview.append(item);
+    });
+  }
+  saveButton.disabled = state.qualificationSaving || !valid;
+  return { valid, factors };
+}
+
+async function loadQualifications() {
+  const body = $("#qualifications-table-body");
+  body.replaceChildren(makeTableMessage("Cargando calificaciones tributarias...", 18));
+  $("#qualifications-empty").hidden = true;
+  $(".qualification-table-wrap").hidden = false;
+  try {
+    const records = await apiRequest("/api/calificaciones-tributarias");
+    state.qualifications = Array.isArray(records) ? records : [];
+    renderQualificationsTable();
+  } catch (error) {
+    body.replaceChildren(makeTableMessage(error.message, 18));
+    showToast(error.message, "error", 6500);
+  }
+}
+
+function renderQualificationsTable() {
+  const body = $("#qualifications-table-body");
+  body.replaceChildren();
+  if (!state.qualifications.length) {
+    $(".qualification-table-wrap").hidden = true;
+    $("#qualifications-empty").hidden = false;
+    return;
+  }
+  $(".qualification-table-wrap").hidden = false;
+  $("#qualifications-empty").hidden = true;
+  state.qualifications.forEach((record) => {
+    const row = document.createElement("tr");
+    const folio = makeElement("td", "qualification-folio", safeText(record.folio));
+    const emitter = makeElement("td", "qualification-emitter", safeText(record.emisor));
+    const statusCell = document.createElement("td");
+    const status = makeElement(
+      "span",
+      `status-badge ${record.es_no_inscrita ? "status-pending" : "status-approved"}`,
+      record.es_no_inscrita ? "No inscrita" : "Inscrita",
+    );
+    statusCell.append(status);
+    const total = makeElement("td", "numeric-cell", formatNumber(record.monto_total, 2));
+    const factorValues = FACTOR_INDICES.map((index) => {
+      const value = Number(record[`factor_${index}`] || 0);
+      return Number.isFinite(value) ? value : 0;
+    });
+    factorValues.forEach((value) => row.append(makeElement("td", "numeric-cell", value.toFixed(8))));
+    const sumCell = makeElement("td", "numeric-cell factor-total-cell", qualificationSum(factorValues).toFixed(8));
+    const actions = document.createElement("td");
+    const edit = makeElement("button", "button button-secondary qualification-edit-button", "Editar");
+    edit.type = "button";
+    edit.addEventListener("click", () => editQualification(record));
+    actions.append(edit);
+    row.prepend(folio, emitter, statusCell, total);
+    row.append(sumCell, actions);
+    body.append(row);
+  });
+}
+
+function editQualification(record) {
+  state.editingQualification = record;
+  $("#qualification-form-title").textContent = `Editar calificación · ${safeText(record.folio)}`;
+  $("#cancel-qualification-edit").hidden = false;
+  $("#qualification-folio").value = record.folio || "";
+  $("#qualification-emitter").value = record.emisor || "";
+  $("#qualification-total").value = record.monto_total ?? "";
+  renderQualificationInputsFromRecord(record);
+  const mode = record.es_no_inscrita
+    ? "no-inscrita"
+    : record.tipo_ingreso === "monto"
+      ? "monto"
+      : "factor";
+  setQualificationMode(mode, { preserveValues: false });
+  $("#qualification-editor").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function renderQualificationInputsFromRecord(record) {
+  FACTOR_INDICES.forEach((index) => {
+    const factor = Number(record[`factor_${index}`] || 0);
+    const amount = Number(
+      record[`monto_${index}`] ?? factor * Number(record.monto_total || 0),
+    );
+    $("#qualification-factor-grid").querySelector(`[name="factor_${index}"]`).value = String(factor);
+    $("#qualification-amount-grid").querySelector(`[name="monto_${index}"]`).value = String(amount);
+  });
+}
+
+function resetQualificationForm() {
+  $("#qualification-form").reset();
+  $("#qualification-bulk-file").value = "";
+  $("#qualification-bulk-result").hidden = true;
+  $("#qualification-bulk-result").replaceChildren();
+  $("#qualification-form-title").textContent = "Nueva calificación";
+  $("#cancel-qualification-edit").hidden = true;
+  state.editingQualification = null;
+  setInlineError($("#qualification-error"));
+  setQualificationMode("factor", { preserveValues: false });
+  $("#qualification-editor").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+async function handleQualificationSubmit(event) {
+  event.preventDefault();
+  setInlineError($("#qualification-error"));
+  if (state.qualificationMode === "bulk") {
+    await handleQualificationBulkUpload();
+    return;
+  }
+  const { valid } = updateQualificationValidity();
+  if (!valid) return;
+
+  const amountMode = state.qualificationMode === "monto";
+  const byMode = amountMode ? "monto" : "factor";
+  const qualification = {
+    emisor: $("#qualification-emitter").value.trim(),
+    folio: $("#qualification-folio").value.trim(),
+    es_no_inscrita: state.qualificationMode === "no-inscrita",
+    monto_total: Number($("#qualification-total").value),
+  };
+  FACTOR_INDICES.forEach((index) => {
+    const inputName = amountMode ? `monto_${index}` : `factor_${index}`;
+    const grid = amountMode ? "#qualification-amount-grid" : "#qualification-factor-grid";
+    qualification[inputName] = Number($(grid).querySelector(`[name="${inputName}"]`).value);
+  });
+
+  const editing = state.editingQualification;
+  const path = editing
+    ? `/api/calificaciones-tributarias/${encodeURIComponent(editing.id_calificacion)}/${amountMode ? "montos" : "factores"}`
+    : `/api/calificaciones-tributarias/${amountMode ? "montos" : "factores"}`;
+  const button = $("#qualification-save");
+  state.qualificationSaving = true;
+  button.disabled = true;
+  button.querySelector("span").textContent = editing ? "Guardando cambios..." : "Guardando...";
+  try {
+    await apiRequest(path, {
+      method: editing ? "PUT" : "POST",
+      body: JSON.stringify(qualification),
+    });
+    showToast(editing ? "Calificación actualizada." : "Calificación creada.");
+    resetQualificationForm();
+    await loadQualifications();
+  } catch (error) {
+    setInlineError($("#qualification-error"), error.message);
+  } finally {
+    state.qualificationSaving = false;
+    updateQualificationValidity();
+  }
+}
+
+async function handleQualificationBulkUpload() {
+  const file = $("#qualification-bulk-file").files?.[0];
+  if (!file) {
+    setInlineError($("#qualification-error"), "Selecciona un archivo CSV o JSON.");
+    return;
+  }
+  const mode = $("#qualification-bulk-mode").value;
+  const button = $("#qualification-save");
+  state.qualificationSaving = true;
+  button.disabled = true;
+  button.querySelector("span").textContent = "Procesando filas...";
+  setInlineError($("#qualification-error"));
+
+  try {
+    let response;
+    if (file.name.toLowerCase().endsWith(".json")) {
+      let payload;
+      try {
+        payload = JSON.parse(await file.text());
+      } catch {
+        throw new ApiError("El archivo JSON no contiene datos válidos.", 400);
+      }
+      if (mode && Array.isArray(payload)) payload = { modo: mode, registros: payload };
+      else if (mode && payload && typeof payload === "object" && Array.isArray(payload.registros)) {
+        payload = { ...payload, modo: mode };
+      }
+      response = await apiRequest("/api/calificaciones-tributarias/carga-masiva", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    } else if (file.name.toLowerCase().endsWith(".csv")) {
+      const formData = new FormData();
+      formData.append("file", file, file.name);
+      const query = mode ? `?modo=${encodeURIComponent(mode)}` : "";
+      response = await apiRequest(`/api/calificaciones-tributarias/carga-masiva${query}`, {
+        method: "POST",
+        body: formData,
+      });
+    } else {
+      throw new ApiError("Selecciona un archivo con extensión .csv o .json.", 415);
+    }
+
+    const summary = $("#qualification-bulk-result");
+    summary.replaceChildren(
+      makeElement(
+        "strong",
+        "",
+        `Creados: ${response.creados} · Actualizados: ${response.actualizados} · Rechazados: ${response.rechazados}`,
+      ),
+    );
+    if (Array.isArray(response.errores) && response.errores.length) {
+      const list = document.createElement("ul");
+      response.errores.forEach((error) => {
+        list.append(makeElement("li", "", `Fila ${error.fila}: ${error.error}`));
+      });
+      summary.append(list);
+    }
+    summary.hidden = false;
+    showToast("Carga masiva procesada.");
+    await loadQualifications();
+  } catch (error) {
+    setInlineError($("#qualification-error"), error.message);
+  } finally {
+    state.qualificationSaving = false;
+    button.querySelector("span").textContent = "Procesar carga masiva";
+    updateQualificationValidity();
+  }
+}
+
 function updatePendingCount(count) {
   const badge = $("#sidebar-pending-count");
   badge.textContent = formatNumber(count, 0);
@@ -446,24 +810,37 @@ function updatePendingCount(count) {
 function selectFile(file) {
   setInlineError($("#upload-error"));
   state.selectedFile = null;
+  releaseUploadPreview();
   $("#selected-file").hidden = true;
   $("#upload-submit").disabled = true;
   if (!file) return;
 
-  if (!file.name.toLowerCase().endsWith(".pdf")) {
-    setInlineError($("#upload-error"), "Selecciona un archivo con extensión .pdf.");
+  const extension = file.name.toLowerCase().slice(file.name.lastIndexOf("."));
+  const supportedTypes = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+  };
+  if (!supportedTypes[extension]) {
+    setInlineError($("#upload-error"), "Selecciona un PDF, PNG, JPG, JPEG o WEBP.");
+    $("#pdf-input").value = "";
     return;
   }
-  if (file.type !== "application/pdf") {
-    setInlineError($("#upload-error"), "El archivo debe tener tipo MIME application/pdf.");
+  if (file.type !== supportedTypes[extension]) {
+    setInlineError($("#upload-error"), "El tipo MIME no coincide con la extensión del archivo.");
+    $("#pdf-input").value = "";
     return;
   }
   if (file.size > 25 * 1024 * 1024) {
-    setInlineError($("#upload-error"), "El PDF supera el límite permitido de 25 MB.");
+    setInlineError($("#upload-error"), "El archivo supera el límite permitido de 25 MB.");
+    $("#pdf-input").value = "";
     return;
   }
   if (file.size === 0) {
     setInlineError($("#upload-error"), "El archivo está vacío.");
+    $("#pdf-input").value = "";
     return;
   }
 
@@ -471,7 +848,40 @@ function selectFile(file) {
   const selectedFile = $("#selected-file");
   selectedFile.textContent = `${file.name} · ${formatNumber(file.size / 1024 / 1024, 2)} MB`;
   selectedFile.hidden = false;
+  state.uploadPreviewUrl = URL.createObjectURL(file);
+  $("#upload-preview-name").textContent = file.name;
+  $("#upload-preview").hidden = false;
+  if (extension === ".pdf") {
+    $("#upload-pdf-preview").src = state.uploadPreviewUrl;
+    $("#upload-pdf-preview").hidden = false;
+    $("#upload-image-preview").hidden = true;
+    $("#upload-image-preview").removeAttribute("src");
+  } else {
+    $("#upload-image-preview").src = state.uploadPreviewUrl;
+    $("#upload-image-preview").hidden = false;
+    $("#upload-pdf-preview").hidden = true;
+    $("#upload-pdf-preview").removeAttribute("src");
+  }
   $("#upload-submit").disabled = false;
+}
+
+function releaseUploadPreview() {
+  if (state.uploadPreviewUrl) {
+    URL.revokeObjectURL(state.uploadPreviewUrl);
+    state.uploadPreviewUrl = null;
+  }
+  const pdfPreview = $("#upload-pdf-preview");
+  if (pdfPreview) {
+    pdfPreview.removeAttribute("src");
+    pdfPreview.hidden = true;
+  }
+  const imagePreview = $("#upload-image-preview");
+  if (imagePreview) {
+    imagePreview.removeAttribute("src");
+    imagePreview.hidden = true;
+  }
+  const preview = $("#upload-preview");
+  if (preview) preview.hidden = true;
 }
 
 async function verifyPdfSignature(file) {
@@ -484,7 +894,7 @@ async function handleUpload(event) {
   event.preventDefault();
   setInlineError($("#upload-error"));
   if (!state.selectedFile) {
-    setInlineError($("#upload-error"), "Selecciona un archivo PDF para continuar.");
+    setInlineError($("#upload-error"), "Selecciona un PDF o imagen para continuar.");
     return;
   }
 
@@ -493,7 +903,10 @@ async function handleUpload(event) {
   $("#processing-state").hidden = false;
   $("#upload-result").hidden = true;
   try {
-    if (!(await verifyPdfSignature(state.selectedFile))) {
+    if (
+      state.selectedFile.name.toLowerCase().endsWith(".pdf")
+      && !(await verifyPdfSignature(state.selectedFile))
+    ) {
       throw new ApiError("El contenido del archivo no parece ser un PDF válido.", 400);
     }
     const formData = new FormData();
@@ -573,8 +986,36 @@ function renderUploadResult(result) {
     section.append(makeElement("p", "form-intro", "El documento ya está en la bandeja de revisión, disponible para Analistas y Administradores."));
   }
 
-  section.append(makeElement("h3", "result-json-title", "Vista previa de datos extraídos"));
-  section.append(makeElement("pre", "json-preview", JSON.stringify(data, null, 2)));
+  section.append(makeElement("h3", "result-json-title", "Datos tributarios extraídos"));
+  const extractedSummary = makeElement("div", "extracted-summary-grid");
+  [
+    ["Folio", data.folio],
+    ["Emisor", data.emisor],
+    ["Estado", data.es_no_inscrita ? "No inscrita" : "Inscrita"],
+    ["Monto total", formatNumber(data.monto_total, 2)],
+  ].forEach(([label, value]) => {
+    const item = makeElement("div", "extracted-summary-item");
+    item.append(makeElement("span", "", label), makeElement("strong", "", safeText(value)));
+    extractedSummary.append(item);
+  });
+  section.append(extractedSummary);
+  const factors = makeElement("div", "result-factor-grid");
+  FACTOR_INDICES.forEach((index) => {
+    const item = makeElement("div", "result-factor-item");
+    const value = Number(data[`factor_${index}`] || 0);
+    item.append(
+      makeElement("span", "", `Factor ${index}`),
+      makeElement("strong", "", Number.isFinite(value) ? value.toFixed(8) : "—"),
+    );
+    factors.append(item);
+  });
+  section.append(factors);
+
+  const technicalDetails = document.createElement("details");
+  technicalDetails.className = "technical-payload result-technical-payload";
+  technicalDetails.append(makeElement("summary", "", "Ver payload técnico (Auditoría)"));
+  technicalDetails.append(makeElement("pre", "json-content", JSON.stringify(data, null, 2)));
+  section.append(technicalDetails);
   section.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
@@ -717,7 +1158,7 @@ async function loadExceptionPdf(certificateId) {
   } catch (error) {
     if (state.selectedException?.id_certificado !== selectedId) return;
     $("#pdf-loading").hidden = true;
-    $("#pdf-error span").textContent = error.message || "No se pudo cargar el PDF.";
+    $("#pdf-error span").textContent = error.message || "No se pudo cargar el documento.";
     $("#pdf-error").hidden = false;
   }
 }
@@ -766,6 +1207,8 @@ async function handleApproval(event) {
 }
 
 function bindEvents() {
+  renderQualificationFactorInputs();
+  $("#qualification-form").noValidate = true;
   $("#login-form").addEventListener("submit", handleLogin);
   $$("[data-demo-role]").forEach((button) => {
     button.addEventListener("click", () => fillDemoCredentials(button.dataset.demoRole));
@@ -786,6 +1229,27 @@ function bindEvents() {
   });
   $("#refresh-dashboard").addEventListener("click", loadDashboard);
   $("#refresh-exceptions").addEventListener("click", () => loadExceptions());
+  $("#refresh-qualifications").addEventListener("click", loadQualifications);
+  $("#new-qualification").addEventListener("click", resetQualificationForm);
+  $("#cancel-qualification-edit").addEventListener("click", resetQualificationForm);
+  $$(".qualification-tab").forEach((tab) => {
+    tab.addEventListener("click", () => setQualificationMode(tab.dataset.qualificationMode));
+  });
+  $("#qualification-form").addEventListener("submit", handleQualificationSubmit);
+  $("#qualification-bulk-file").addEventListener("change", () => {
+    $("#qualification-bulk-result").hidden = true;
+    setInlineError($("#qualification-error"));
+    updateQualificationValidity();
+  });
+  [
+    "#qualification-folio",
+    "#qualification-emitter",
+    "#qualification-total",
+    "#qualification-factor-grid",
+    "#qualification-amount-grid",
+  ].forEach((selector) => {
+    $(selector).addEventListener("input", updateQualificationValidity);
+  });
   $("#close-json-dialog").addEventListener("click", () => $("#json-dialog").close());
   $("#json-dialog").addEventListener("click", (event) => {
     if (event.target === $("#json-dialog")) $("#json-dialog").close();
@@ -795,6 +1259,15 @@ function bindEvents() {
   const fileInput = $("#pdf-input");
   const dropZone = $("#drop-zone");
   fileInput.addEventListener("change", () => selectFile(fileInput.files?.[0]));
+  $("#upload-image-preview").addEventListener("error", () => {
+    if (!state.selectedFile || state.selectedFile.name.toLowerCase().endsWith(".pdf")) return;
+    state.selectedFile = null;
+    releaseUploadPreview();
+    $("#selected-file").hidden = true;
+    $("#upload-submit").disabled = true;
+    fileInput.value = "";
+    setInlineError($("#upload-error"), "No se pudo abrir la imagen seleccionada.");
+  });
   $("#browse-file").addEventListener("click", (event) => {
     event.stopPropagation();
     fileInput.click();
@@ -827,6 +1300,7 @@ function bindEvents() {
       else input.closest(".review-field").classList.add("needs-review");
     });
   });
+  setQualificationMode("factor", { preserveValues: false });
 }
 
 document.addEventListener("DOMContentLoaded", async () => {

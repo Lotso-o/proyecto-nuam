@@ -138,6 +138,19 @@ def _extract_emitter(text: str) -> str | None:
     return None
 
 
+def _extract_folio(text: str) -> str | None:
+    match = re.search(
+        r"(?im)^\s*(?:n[uú]mero\s+de\s+)?folio\s*[:#\-]?\s*([A-Z0-9][A-Z0-9\-/.]{0,39})",
+        text,
+    )
+    return match.group(1).strip() if match else None
+
+
+def _extract_unregistered_status(text: str) -> bool:
+    normalized = _normalize(text)
+    return bool(re.search(r"\bno\s+(?:se\s+encuentra\s+|esta\s+)?inscrit[ao]\b", normalized))
+
+
 def _extract_period(text: str) -> int | None:
     normalized = _normalize(text)
     period_labels = re.compile(
@@ -236,8 +249,42 @@ def _text_quality(text: str) -> float:
     return max(0.0, min(1.0, (printable_ratio * 0.45 + alphanumeric_ratio * 0.35 + length_factor * 0.20)))
 
 
-def _extract_text(pdf_path: Path) -> str:
+def _extract_text(pdf_path: Path, content_type: str | None = None) -> str:
+    suffix_formats = {
+        ".pdf": "pdf",
+        ".png": "image",
+        ".jpg": "image",
+        ".jpeg": "image",
+        ".webp": "image",
+    }
+    mime_formats = {
+        "application/pdf": "pdf",
+        "image/png": "image",
+        "image/jpeg": "image",
+        "image/webp": "image",
+    }
+    suffix_format = suffix_formats.get(pdf_path.suffix.lower())
+    mime_format = mime_formats.get((content_type or "").split(";", 1)[0].strip().lower())
+    if suffix_format and mime_format and suffix_format != mime_format:
+        raise OCRProcessingError("La extensión y el tipo MIME del archivo no coinciden.")
+    document_format = suffix_format or mime_format
+    if document_format is None:
+        raise OCRProcessingError("El formato del archivo no está soportado.")
+
     try:
+        if document_format == "image":
+            with Image.open(pdf_path) as image:
+                if image.width * image.height > MAX_OCR_PIXELS_PER_PAGE:
+                    raise OCRProcessingError(
+                        "La imagen supera la resolución máxima permitida para OCR."
+                    )
+                image.load()
+                return pytesseract.image_to_string(
+                    image.convert("RGB"),
+                    lang=OCR_LANGUAGES,
+                    timeout=60,
+                )
+
         with fitz.open(pdf_path) as document:
             if document.is_encrypted:
                 raise OCRProcessingError("El PDF está protegido con contraseña.")
@@ -278,32 +325,47 @@ def _extract_text(pdf_path: Path) -> str:
             "los datos de idioma español e inglés.",
             configuration_error=True,
         ) from exc
+    except Image.DecompressionBombError as exc:
+        raise OCRProcessingError("La imagen supera la resolución máxima permitida para OCR.") from exc
     except (fitz.FileDataError, fitz.EmptyFileError, OSError) as exc:
-        raise OCRProcessingError("No se pudo leer el archivo PDF.") from exc
+        raise OCRProcessingError("No se pudo leer el archivo.") from exc
 
 
-def process_pdf(pdf_path: str | Path) -> dict[str, Any]:
+def process_pdf(pdf_path: str | Path, content_type: str | None = None) -> dict[str, Any]:
     """Extract tax certificate fields and estimate extraction confidence."""
     path = Path(pdf_path)
     if not path.is_file():
-        raise OCRProcessingError("No se encontró el archivo PDF.")
+        raise OCRProcessingError("No se encontró el archivo.")
 
-    text = _extract_text(path)
+    text = _extract_text(path, content_type)
     tax_identifier, inferred_country = _find_tax_identifier(text)
     extracted = {
         "pais": _extract_country(text, inferred_country),
         "emisor": _extract_emitter(text),
+        "folio": _extract_folio(text),
+        "es_no_inscrita": _extract_unregistered_status(text),
         "identificador_tributario": tax_identifier,
         "periodo_tributario": _extract_period(text),
         "monto_total": _extract_amount(text),
         "tipo_certificado": _extract_certificate_type(text),
     }
-    extracted_count = sum(value is not None for value in extracted.values())
+    extracted.update({f"factor_{index}": 0.0 for index in range(8, 20)})
+    extracted_count = sum(
+        extracted[field] is not None
+        for field in (
+            "pais",
+            "emisor",
+            "identificador_tributario",
+            "periodo_tributario",
+            "monto_total",
+            "tipo_certificado",
+        )
+    )
     quality = _text_quality(text)
-    confidence = round(((extracted_count / len(extracted)) * 0.8 + quality * 0.2) * 100)
+    confidence = round(((extracted_count / 6) * 0.8 + quality * 0.2) * 100)
 
     logger.info(
-        "PDF procesado: %s campos extraídos; calidad de texto %.2f; confianza %s",
+        "Documento procesado: %s campos extraídos; calidad de texto %.2f; confianza %s",
         extracted_count,
         quality,
         confidence,
